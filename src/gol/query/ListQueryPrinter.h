@@ -12,7 +12,7 @@ class ListQueryPrinter : public ParallelQueryPrinter<ListQueryPrinter>
 public:
     using ParallelQueryPrinter::ParallelQueryPrinter;
 
-    void print(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature) // CRTP override
+    void print(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature) // CRTP override
     {
         char buf[32];
         buf[31] = '\n';

@@ -83,5 +83,5 @@ protected:
         buf.flush();
     }
 
-    void print(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature); // CRTP override
+    void print(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature); // CRTP override
 };

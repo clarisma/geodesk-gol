@@ -31,7 +31,7 @@ public:
         out.writeByte('\n');
     }
 
-    void print(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature) // CRTP override
+    void print(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature) // CRTP override
     {
         const KeySchema& keys = spec()->keys();
         clarisma::StringBuilder stringBuilder;

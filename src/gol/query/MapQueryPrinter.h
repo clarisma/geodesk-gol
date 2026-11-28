@@ -37,7 +37,7 @@ public:
         clarisma::Xml::writeEscaped(out, value.storedString());
     }
 
-    void writeTags(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature) const
+    void writeTags(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature) const
     {
         clarisma::SmallVector<Tag,16> tags;
         TagUtils::getTags(store, feature.tags(), spec()->keys(), tags);
@@ -83,7 +83,7 @@ public:
     }
 
 
-    void print(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature) // CRTP override
+    void print(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature) // CRTP override
     {
         // out << "/* " << feature.typedId() << " */ ";
         const StringTable& strings = store->strings();

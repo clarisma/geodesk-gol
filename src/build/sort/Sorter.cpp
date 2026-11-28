@@ -250,8 +250,10 @@ void SorterWorker::way(int64_t id, ByteSpan keys, ByteSpan values, ByteSpan node
         assert(nodePile >= 0 && nodePile <= pileCount_);  // pile numbers are 1-based
         if (nodePile == 0) [[unlikely]]
         {
-            // Console::msg("node/%lld not found in node index", nodeId);
-            Console::msg("Rejected way/%lld (missing node/%lld)", id, nodeId);
+            if(Console::verbosity() >= Console::Verbosity::VERBOSE)
+            {
+                Console::msg("Rejected way/%lld (missing node/%lld)", id, nodeId);
+            }
             tempWriter_.clear();
             return;
         }

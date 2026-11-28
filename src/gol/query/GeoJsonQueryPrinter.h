@@ -19,7 +19,7 @@ public:
         formatter_.precision(spec->precision());
     }
 
-    void print(FeaturePrinterBuffer& out, FeatureStore* store, FeaturePtr feature) // CRTP override
+    void print(FeaturePrinterBuffer& out, const FeatureStore* store, FeaturePtr feature) // CRTP override
     {
         if (!linewise_) out.writeByte(',');
         formatter_.writeFeature(out, store, feature);

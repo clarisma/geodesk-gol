@@ -372,6 +372,17 @@ void ChangeReader::readFeatureElements(int token)
             {
                 readMember();
             }
+            else if(n == "bbox")
+            {
+                // do nothing
+                // <bbox> is a non-standard tag encountered
+                // on download.openstreetmap.fr/replication
+                for(;;)
+                {
+                    int skipped = next();
+                    if(skipped != ATTR) break;
+                }
+            }
             else
             {
                 error("Unexpected element: %.*s", n.size(), n.data());
