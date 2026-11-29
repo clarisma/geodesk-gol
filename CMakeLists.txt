@@ -100,7 +100,7 @@ if (NOT WIN32)
     FetchContent_Declare(
             cpphttplib
             GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
-            # GIT_TAG        v0.10.6  # choose the version you need
+            GIT_TAG  v0.47.0   # uses OpenSSl 3.0
     )
     FetchContent_MakeAvailable(cpphttplib)
     # Find OpenSSL and enable its usage for cpp-httplib
