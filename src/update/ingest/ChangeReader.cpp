@@ -269,9 +269,14 @@ void ChangeReader::readFeature(ChangeFlags flags)
             }
             else
             {
-                for(CFeature::Role role : roles_)
+                // Must match the rule used by gol build: a relation can
+                // only be an area if at least one *way* member has
+                // role "outer"
+                assert(members_.size() == roles_.size());
+                for(size_t i = 0; i < roles_.size(); i++)
                 {
-                    if(role.isGlobal(GlobalStrings::OUTER))
+                    if(roles_[i].isGlobal(GlobalStrings::OUTER) &&
+                        members_[i]->type() == FeatureType::WAY)
                     {
                         possibleArea = true;
                         break;

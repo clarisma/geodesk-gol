@@ -712,7 +712,13 @@ void CompilerWorker::buildRelation(TRelation* rel)
 			prevRoleString = rolePair.second;
 			localRoleStr = (rolePair.first < 0) ? tile_.addString(prevRoleString) : nullptr;
 		}
-		if(rolePair.first == GlobalStrings::OUTER) hasOuterMember = true;
+		// To qualify as an area, a relation must have at least one
+		// *way* member with role "outer" (nodes or sub-relations
+		// tagged "outer" don't count)
+		if(rolePair.first == GlobalStrings::OUTER && typedMemberId.isWay())
+		{
+			hasOuterMember = true;
+		}
 		Role role(rolePair.first, localRoleStr);
 		TFeature* local = tile_.getFeature(typedMemberId);
 
