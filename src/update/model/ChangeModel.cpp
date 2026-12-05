@@ -147,8 +147,7 @@ const CRelationTable* ChangeModel::getRelationTable(CRef ref, const MembershipCh
         if(feature.isRelationMember())
         {
             assert(tempRelations_.empty());
-            ParentRelationIterator iter(store_, feature.relationTableFast(),
-                FeatureTypes::RELATIONS, store_->borrowAllMatcher(), nullptr);
+            ParentRelationIterator iter(store_, feature.relationTableFast());
             for(;;)
             {
                 CFeature* rel = readFeature(iter, tip, pTile);

@@ -27,6 +27,7 @@ import argparse
 import base64
 import hashlib
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -138,7 +139,29 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, **kwargs)
 
 
-def check_manylinux(raw_wheel: Path, tag: str, out: Path) -> Path:
+def x86_isa_needed(binary: Path) -> str:
+    """The binary's 'x86 ISA needed' ELF note (as shown by readelf)"""
+    notes = subprocess.run(["readelf", "-n", str(binary)], check=True,
+                           capture_output=True, text=True).stdout
+    m = re.search(r"x86 ISA needed:\s*(.+)", notes)
+    return m.group(1).strip() if m else ""
+
+
+def check_x86_isa(binary: Path):
+    """
+    Replaces auditwheel's ISA check for x86-64 executables (see below).
+    Still catches binaries that need x86-64-v3/v4 (AVX2 etc.) -- e.g. gol
+    2.5.4, built with a toolchain that targeted x86-64-v3.
+    """
+    needed = x86_isa_needed(binary)
+    print(f"x86 ISA needed: {needed or '(no note)'}")
+    if re.search(r"x86-64-v[34]", needed):
+        sys.exit(f"{binary} requires {needed}; must run on any x86-64 CPU "
+                 "(build with -march=x86-64)")
+
+
+def check_manylinux(raw_wheel: Path, binary: Path, tag: str,
+                    out: Path) -> Path:
     """
     Let auditwheel confirm the binary really qualifies for the manylinux
     tag (PyPI doesn't check). The wheel is packed as linux_<arch> first,
@@ -148,8 +171,22 @@ def check_manylinux(raw_wheel: Path, tag: str, out: Path) -> Path:
            "--plat", tag, "-w", str(out)]
     for lib in SYSTEM_LIBS:
         cmd += ["--exclude", lib]
+    if tag.endswith("_x86_64"):
+        # auditwheel reads the CPU level an executable needs from its
+        # "x86 ISA needed" ELF note. Compiled code doesn't set that note;
+        # it comes from the C runtime's startup file (crt1.o), and in the
+        # manylinux_2_34 image (AlmaLinux 9), crt1.o is tagged x86-64-v2.
+        # So every executable built there is reported as needing v2,
+        # whatever its code does (pypa/manylinux#1725). The real guarantee
+        # is the -march=x86-64 in release.yml; check_x86_isa() keeps
+        # guarding against v3/v4.
+        cmd += ["--disable-isa-ext-check"]
+        check_x86_isa(binary)
     run(cmd)
-    wheels = list(out.glob(f"{DIST}-*-{tag}.whl"))
+    # If the binary also qualifies for older manylinux versions, auditwheel
+    # writes a compressed tag set, e.g. ...-manylinux_2_28_x86_64.manylinux_2_34_x86_64.whl
+    wheels = [w for w in out.glob(f"{DIST}-*.whl")
+              if tag in w.stem.rsplit("-", 1)[-1].split(".")]
     if len(wheels) != 1:
         sys.exit(f"Expected one {tag} wheel in {out}, found {wheels}")
     return wheels[0]
@@ -196,7 +233,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             raw = pack(args.binary, args.version,
                        f"linux_{platform.machine()}", Path(tmp))
-            wheel = check_manylinux(raw, tag, args.out)
+            wheel = check_manylinux(raw, args.binary, tag, args.out)
     else:
         wheel = pack(args.binary, args.version, tag, args.out)
 

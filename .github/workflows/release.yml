@@ -102,8 +102,19 @@ jobs:
       - name: Configure (CMake)
         shell: bash
         run: |
+          # Linux x86-64: the manylinux_2_34 image (AlmaLinux 9) targets
+          # x86-64-v2 by default, so pin plain x86-64 explicitly -- gol must
+          # run on any 64-bit x86 CPU (the wheel tag can't say otherwise).
+          # Code that uses newer instructions (e.g. CRC32C via SSE4.2) checks
+          # for them at runtime.
+          ARCH_FLAGS=()
+          if [[ "${{ matrix.platform }}" == "linux" ]]; then
+            ARCH_FLAGS=(-DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic"
+                        -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic")
+          fi
           cmake -S . -B build $([[ "${{ matrix.platform }}" == "macos" ]] && \
             echo '-DCMAKE_OSX_ARCHITECTURES=arm64') \
+            "${ARCH_FLAGS[@]}" \
             -DCMAKE_BUILD_TYPE=Release \
             -DGOL_DIAGNOSTICS:BOOL=OFF \
             -DGOL_EXPERIMENTAL:BOOL=OFF \

@@ -1,7 +1,8 @@
 name: Python wheels (PyPI)
 
 # Wraps the gol executables from a published GitHub release into Python
-# wheels and uploads them to PyPI. Nothing is compiled here: each wheel
+# wheels and uploads them to PyPI (only there; they're not attached to
+# the GitHub release). Nothing is compiled here: each wheel
 # contains the same binary as the release zip for its platform.
 #
 # Started automatically by release.yml once the release is published
@@ -22,7 +23,7 @@ on:
         required: true
         type: string
       publish:
-        description: "Upload to PyPI and attach wheels to the GitHub release"
+        description: "Upload to PyPI (untick for a dry run)"
         required: true
         type: boolean
         default: true
@@ -164,24 +165,3 @@ jobs:
       # short-lived upload token, and the action also uploads signed
       # attestations for each wheel
       - uses: pypa/gh-action-pypi-publish@release/v1
-
-  attach:
-    name: Attach wheels to GitHub release
-    needs: pypi
-    if: inputs.publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: wheel-*
-          path: dist
-          merge-multiple: true
-
-      - name: Upload to release v${{ inputs.version }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "v${VERSION}" dist/*.whl \
-            --repo "${{ github.repository }}" --clobber
