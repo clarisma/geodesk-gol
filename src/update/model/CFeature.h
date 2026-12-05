@@ -119,7 +119,7 @@ public:
         return type() != FeatureType::NODE && refSE_ != CRef::SINGLE_TILE;
     }
 
-    FeaturePtr getFeature(FeatureStore* store) const
+    FeaturePtr getFeature(const FeatureStore* store) const
     {
         FeaturePtr feature = ref_.getFeature(store);
         if(feature.isNull() && type() != FeatureType::NODE)    [[unlikely]]

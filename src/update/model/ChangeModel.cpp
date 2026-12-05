@@ -17,7 +17,7 @@
 #include "CRelationTable.h"
 #include "CTagTable.h"
 
-ChangeModel::ChangeModel(FeatureStore* store, UpdateSettings& settings) :
+ChangeModel::ChangeModel(const FeatureStore* store, UpdateSettings& settings) :
     store_(store),
     arena_(1 * 1024 * 1024), // Arena::GrowthPolicy::SAME_SIZE)
     areaClassifier_(settings.areaRules(),
@@ -148,7 +148,7 @@ const CRelationTable* ChangeModel::getRelationTable(CRef ref, const MembershipCh
         {
             assert(tempRelations_.empty());
             ParentRelationIterator iter(store_, feature.relationTableFast(),
-                store_->borrowAllMatcher(), nullptr);
+                FeatureTypes::RELATIONS, store_->borrowAllMatcher(), nullptr);
             for(;;)
             {
                 CFeature* rel = readFeature(iter, tip, pTile);

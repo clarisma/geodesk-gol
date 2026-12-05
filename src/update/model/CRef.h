@@ -216,7 +216,7 @@ public:
         return statusCategory() != SPECIAL;
     }
 
-    FeaturePtr getFeature(FeatureStore* store) const
+    FeaturePtr getFeature(const FeatureStore* store) const
     {
         if (!canGetFeature()) return FeaturePtr();
         assert(!tip().isNull());

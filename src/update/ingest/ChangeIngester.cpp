@@ -25,7 +25,7 @@ ChangeIngester::ChangeIngester(Updater& updater, std::string_view url,
 
 ChangeIngester::Status ChangeIngester::download(uint32_t requestedRevision, uint32_t maxThreads)
 {
-    FeatureStore* store = updater_.model().store();
+    const FeatureStore* store = updater_.model().store();
 
     HttpClient* client = coordinator_.createInitialConnectionUnlocked();
     Replication::State availableTarget = Replication::fetchState(*client);

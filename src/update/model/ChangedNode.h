@@ -16,7 +16,7 @@ public:
 
     ChangedNode* next() const noexcept { return cast(next_); }
 
-    NodePtr getFeature(FeatureStore* store) const
+    NodePtr getFeature(const FeatureStore* store) const
     {
         return NodePtr(ref_.getFeature(store));
     }

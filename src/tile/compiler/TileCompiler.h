@@ -17,7 +17,7 @@ struct TesArchiveEntry;
 class TileCompiler 
 {
 public:
-    explicit TileCompiler(FeatureStore* store) :
+    explicit TileCompiler(const FeatureStore* store) :
         store_(store)
     {
         tile_.wayNodeIds(store->hasWaynodeIds());
@@ -35,6 +35,6 @@ public:
     void discardSourceTile() const;
 
 private:
-    FeatureStore* store_;
+    const FeatureStore* store_;
     TileModel tile_;
 };

@@ -29,11 +29,11 @@ using namespace geodesk;
 class ChangeModel
 {
 public:
-    explicit ChangeModel(FeatureStore* store, UpdateSettings& settings);
+    explicit ChangeModel(const FeatureStore* store, UpdateSettings& settings);
 
     void clear();
 
-    FeatureStore* store() const { return store_; }
+    const FeatureStore* store() const { return store_; }
     Arena& arena() { return arena_; }
     uint32_t getLocalString(std::string_view s);
     const CTagTable* getTagTable(const TagTableModel& tags, bool determineIfArea);
@@ -271,7 +271,7 @@ private:
         const Box& pastMember, const Box& futureMember) noexcept;
 
 
-    FeatureStore* store_;
+    const FeatureStore* store_;
     Arena arena_;
     std::vector<ShortVarString*> strings_;
     HashMap<std::string_view,uint32_t> stringToNumber_;

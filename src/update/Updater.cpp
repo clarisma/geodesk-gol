@@ -216,7 +216,7 @@ void Updater::readChangeFiles(std::span<const char*> files)
 void Updater::update(std::string_view url, std::span<const char*> files,
     uint32_t targetRevision)
 {
-    FeatureStore* store = model().store();
+    const FeatureStore* store = model().store();
     std::string shortName(FilePath::name(store->fileName()));
     if(!store->hasWaynodeIds())
     {
@@ -444,7 +444,7 @@ void Updater::prepareUpdate()
     }
 #endif
 
-    FeatureStore* store = model().store();
+    const FeatureStore* store = model().store();
     int changedTileCount = changes_.changedTileCount();
     startPhase(Phase::PREPARE_UPDATE, changedTileCount, 0);
         // TODO: workPerUnit
@@ -465,7 +465,7 @@ void Updater::applyUpdate()
 {
     LOGS << "Updating tiles...";
     Console::get()->setTask("Updating tiles...");
-    FeatureStore* store = model().store();
+    const FeatureStore* store = model().store();
 
     tesArchive_.open(updateFileName_.c_str());
     int changedTileCount = static_cast<int>(tesArchive_.header().tileCount);

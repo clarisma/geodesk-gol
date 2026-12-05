@@ -32,7 +32,7 @@ public:
         return reinterpret_cast<const ChangedFeature2D*>(f);
     }
 
-    FeaturePtr getFeature(FeatureStore* store) const
+    FeaturePtr getFeature(const FeatureStore* store) const
     {
         FeaturePtr feature = ref_.getFeature(store);
         if(feature.isNull())    [[unlikely]]

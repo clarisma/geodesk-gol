@@ -30,7 +30,7 @@ public:
 
 	ChangeModel& model() { return model_; }
 	const TileCatalog& tileCatalog() const { return tileCatalog_; }
-	FeatureStore* store() const { return model_.store(); }
+	const FeatureStore* store() const { return model_.store(); }
 	ChangedTile* getChangedTile(Tip tip);
 	const HashMap<Tip,ChangedTile*>& changedTiles() const
 	{
