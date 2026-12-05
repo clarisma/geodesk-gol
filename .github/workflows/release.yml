@@ -17,18 +17,27 @@ jobs:
   build:
     name: Build & package (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
+    # Linux: build inside the PyPA manylinux_2_34 image (AlmaLinux 9,
+    # glibc 2.34), against the system OpenSSL 3 (dynamic). Runs on RHEL 9+,
+    # Ubuntu 22.04+, Debian 12+ -- the distros that ship OpenSSL 3 anyway.
+    # (Empty container = run directly on the runner.)
+    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             platform: linux
+            container: quay.io/pypa/manylinux_2_34_x86_64
           - os: ubuntu-24.04-arm
             platform: linux-arm
+            container: quay.io/pypa/manylinux_2_34_aarch64
           - os: windows-latest
             platform: win
+            container: ''
           - os: macos-latest
             platform: macos
+            container: ''
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
@@ -50,27 +59,45 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Install Ninja (Linux)
+      - name: Install build tools (Linux, manylinux container)
         if: runner.os == 'Linux'
+        shell: bash
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends ninja-build
+          set -euxo pipefail
+          PYBIN=/opt/python/cp312-cp312/bin
+          "$PYBIN/pip" install cmake ninja
+          echo "$PYBIN" >> "$GITHUB_PATH"
+          dnf install -y openssl-devel zip
 
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja
 
-      - name: Install OpenSSL (macOS)
+      - name: Set macOS deployment target
         if: runner.os == 'macOS'
         shell: bash
-        env:
-          HOMEBREW_NO_PATH_SHADOW_CHECK: 1
-          HOMEBREW_NO_ENV_HINTS: 1
+        # Without this, the binary only runs on the runner's macOS version
+        run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
+
+      # macOS has no system OpenSSL (only Apple's private LibreSSL), so link
+      # a slimmed-down static OpenSSL there rather than depend on Homebrew's
+      # openssl@3. Linux uses the system's libssl.so.3; Windows uses WinHTTP.
+      # The cache is filled from main by openssl-cache.yml (tag runs can't
+      # share caches with each other); key and path must match it exactly.
+      - name: Restore static OpenSSL from cache (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: openssl-macos-arm64-11.0-${{ hashFiles('packaging/build-static-openssl.sh') }}
+
+      - name: Build static OpenSSL (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
         run: |
-          set -euxo pipefail
-          brew update
-          brew install openssl@3
-          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          # Skips the build if the cache already provided it
+          bash packaging/build-static-openssl.sh "$RUNNER_TEMP/openssl"
+          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
 
       - name: Configure (CMake)
         shell: bash
@@ -80,6 +107,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DGOL_DIAGNOSTICS:BOOL=OFF \
             -DGOL_EXPERIMENTAL:BOOL=OFF \
+            -DGOL_STATIC_OPENSSL:BOOL=${{ runner.os == 'macOS' && 'ON' || 'OFF' }} \
             -DGEODESK_GOL_VERSION="${{ steps.ver.outputs.version }}" \
             -DOPENSSL_ROOT_DIR="${OPENSSL_ROOT_DIR}" \
             -DCMAKE_INSTALL_RPATH="@loader_path" \
@@ -174,6 +202,12 @@ jobs:
             echo "Expected an arm64-only binary, got: $ARCHS" >&2
             exit 1
           fi
+          otool -L "$BIN"
+          if otool -L "$BIN" | grep -qE 'homebrew|libssl|libcrypto'; then
+            echo "Binary must not link OpenSSL/Homebrew dylibs" >&2
+            exit 1
+          fi
+          otool -l "$BIN" | grep -A3 LC_BUILD_VERSION
 
       - name: Stage files for zip
         shell: bash
@@ -190,6 +224,22 @@ jobs:
           # Copy license & readme to root of zip
           cp doc/LICENSE.txt dist/stage/
           cp doc/README.txt dist/stage/
+
+      # The binary must run with any OpenSSL 3.x, including 3.0 (Ubuntu 22.04,
+      # Debian 12, RHEL 9). Newer OpenSSL headers can pull in symbols that
+      # only exist in later 3.x releases, so check the symbol versions.
+      - name: Check OpenSSL 3.0 compatibility (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="${{ steps.findexe.outputs.bin }}"
+          objdump -T "$BIN" | grep -oE 'OPENSSL_[0-9.]+' | sort -u
+          BAD="$(objdump -T "$BIN" | grep -oE 'OPENSSL_[0-9.]+' | sort -u | grep -vx 'OPENSSL_3.0.0' || true)"
+          if [[ -n "$BAD" ]]; then
+            echo "gol requires symbols newer than OpenSSL 3.0: $BAD" >&2
+            exit 1
+          fi
 
       - name: Create zip
         id: makezip
@@ -297,6 +347,28 @@ jobs:
             exit 1
           fi
           gh release upload "${FINAL_TAG}" "${ASSETS[@]}" --clobber
+
+  # Python wheels are built from the zips just published, and uploaded to
+  # PyPI, by wheels.yml -- a separate top-level workflow, because PyPI's
+  # trusted publishing doesn't accept reusable (called) workflows.
+  # (A "release published" trigger wouldn't fire here: events caused by
+  # GITHUB_TOKEN don't start workflows, but workflow_dispatch is exempt.)
+  wheels:
+    name: Start wheels.yml for v${{ needs.release.outputs.version }}
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write        # to dispatch another workflow
+    steps:
+      - name: Dispatch wheels.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh workflow run wheels.yml --repo "${{ github.repository }}" \
+            --ref "v${VERSION}" -f version="${VERSION}" -f publish=true
+          echo "Started wheels.yml for v${VERSION}:"
+          echo "${{ github.server_url }}/${{ github.repository }}/actions/workflows/wheels.yml"
 
   publish:
     needs: release

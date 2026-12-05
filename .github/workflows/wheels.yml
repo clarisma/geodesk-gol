@@ -1,0 +1,187 @@
+name: Python wheels (PyPI)
+
+# Wraps the gol executables from a published GitHub release into Python
+# wheels and uploads them to PyPI. Nothing is compiled here: each wheel
+# contains the same binary as the release zip for its platform.
+#
+# Started automatically by release.yml once the release is published
+# (on the release tag, e.g. v2.5.5). Can also be run by hand from the
+# Actions tab, e.g. to retry an upload or to publish wheels for an
+# existing release; untick "publish" for a dry run.
+#
+# PyPI upload uses trusted publishing (OIDC, no API token). On pypi.org,
+# the trusted publisher must name this workflow (wheels.yml) and the
+# environment "pypi". This has to be a top-level workflow: PyPI doesn't
+# accept reusable (workflow_call) workflows as trusted publishers.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, without the v (e.g. 2.5.5)"
+        required: true
+        type: string
+      publish:
+        description: "Upload to PyPI and attach wheels to the GitHub release"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # Fetch the release zips once, with the repo token (works for private
+  # repos too, and inside containers that don't have the gh CLI)
+  fetch:
+    name: Fetch release zips
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check version input
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version must look like 2.5.5 (no v, no suffix): '$VERSION'" >&2
+            exit 1
+          fi
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "v${VERSION}" --repo "${{ github.repository }}" \
+            --pattern "gol-${VERSION}-*.zip" --dir zips
+          ls -l zips
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zips
+          path: zips/*.zip
+          if-no-files-found: error
+
+  wheel:
+    name: Wheel (${{ matrix.platform }})
+    needs: fetch
+    runs-on: ${{ matrix.os }}
+    # Linux: verify and test inside the same manylinux_2_34 image the binary
+    # was built in -- i.e. the oldest environment the wheel claims to support
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            container: quay.io/pypa/manylinux_2_34_x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm
+            container: quay.io/pypa/manylinux_2_34_aarch64
+          - os: macos-latest
+            platform: macos
+            container: ''
+          - os: windows-latest
+            platform: win
+            container: ''
+    steps:
+      # Same commit the binaries were built from (README for the metadata,
+      # build_wheel.py itself)
+      - name: Checkout v${{ inputs.version }}
+        uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Set up Python (Linux, manylinux container)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euxo pipefail
+          PYBIN=/opt/python/cp312-cp312/bin
+          "$PYBIN/pip" install auditwheel
+          echo "$PYBIN" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zips
+          path: zips
+
+      - name: Extract gol from the release zip
+        id: bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then PY=python; else PY=python3; fi
+          "$PY" -m zipfile -e "zips/gol-${VERSION}-${{ matrix.platform }}.zip" extracted
+          if [[ "${{ matrix.platform }}" == win ]]; then
+            BIN=extracted/gol.exe
+          else
+            BIN=extracted/gol
+            chmod +x "$BIN"    # zipfile doesn't restore permissions
+          fi
+          ls -l "$BIN"
+          echo "path=$BIN" >> "$GITHUB_OUTPUT"
+
+      # Packs the wheel, verifies the manylinux tag with auditwheel (Linux),
+      # installs it into a venv and runs gol --version
+      - name: Build wheel
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then PY=python; else PY=python3; fi
+          "$PY" packaging/build_wheel.py \
+            --binary "${{ steps.bin.outputs.path }}" \
+            --version "${VERSION}" \
+            --platform "${{ matrix.platform }}" \
+            --out dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  pypi:
+    name: Upload to PyPI
+    needs: wheel
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/geodesk-gol/${{ inputs.version }}/
+    permissions:
+      id-token: write       # trusted publishing: OIDC token instead of API token
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+
+      - run: ls -l dist
+
+      # No credentials needed: PyPI exchanges the OIDC token for a
+      # short-lived upload token, and the action also uploads signed
+      # attestations for each wheel
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  attach:
+    name: Attach wheels to GitHub release
+    needs: pypi
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+
+      - name: Upload to release v${{ inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${VERSION}" dist/*.whl \
+            --repo "${{ github.repository }}" --clobber

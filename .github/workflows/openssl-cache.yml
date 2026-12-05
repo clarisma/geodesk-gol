@@ -1,0 +1,40 @@
+name: Cache static OpenSSL (macOS)
+
+# The macOS release build links a slimmed-down static OpenSSL, built by
+# packaging/build-static-openssl.sh (about a minute). release.yml runs on
+# tags, and runs for one tag can't use caches saved by another tag -- but
+# all of them can use caches saved on the default branch. So this workflow
+# builds OpenSSL on main whenever the script changes, and release.yml
+# restores it from there. Without it, releases still work, just build
+# OpenSSL every time.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packaging/build-static-openssl.sh
+      - .github/workflows/openssl-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openssl-macos:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"    # keep in sync with release.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same path and key as in release.yml
+      - name: Restore/save static OpenSSL
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: openssl-macos-arm64-11.0-${{ hashFiles('packaging/build-static-openssl.sh') }}
+
+      - name: Build static OpenSSL
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash packaging/build-static-openssl.sh "$RUNNER_TEMP/openssl"

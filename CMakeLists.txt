@@ -7,6 +7,7 @@ include(GNUInstallDirs)
 option(GOL_DIAGNOSTICS "Enable diagnostic commands" OFF)
 option(GOL_EXPERIMENTAL "Enable experimental features" OFF)
 option(GOL_UPDATE_STATISTICS "Enable reporting of update statistics" OFF)
+option(GOL_STATIC_OPENSSL "Link OpenSSL statically (non-Windows)" OFF)
 
 # Set C++ standard
 set(CMAKE_CXX_STANDARD 20)
@@ -104,7 +105,10 @@ if (NOT WIN32)
     )
     FetchContent_MakeAvailable(cpphttplib)
     # Find OpenSSL and enable its usage for cpp-httplib
-    find_package(OpenSSL REQUIRED)
+    if(GOL_STATIC_OPENSSL)
+        set(OPENSSL_USE_STATIC_LIBS TRUE)
+    endif()
+    find_package(OpenSSL 3.0 REQUIRED)
     add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)
     message(STATUS "cpphttplib_SOURCE_DIR = ${cpphttplib_SOURCE_DIR}")
 endif()
@@ -148,7 +152,8 @@ target_include_directories(gol PRIVATE include src lib/libgeodesk/include
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     message("GOL: Disabled warnings about non-standard class layout")
-    add_compile_options(-Wno-invalid-offsetof)
+    # (add_compile_options() here would be too late, gol already exists)
+    target_compile_options(gol PRIVATE -Wno-invalid-offsetof)
 endif()
 
 if (MINGW AND CMAKE_BUILD_TYPE MATCHES "Release|RelWithDebInfo")
